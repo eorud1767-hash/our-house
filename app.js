@@ -425,6 +425,7 @@ function renderMessages() {
           <div class="meta">
             <span class="bubble-time">${esc(timeFmt.format(d))}</span>
             <button type="button" class="pin" data-pin="${esc(m.id)}" title="이 메시지를 공지로 고정">📢 공지로</button>
+            ${isMine ? `<button type="button" class="pin del" data-del="${esc(m.id)}" title="이 메시지 삭제">🗑</button>` : ""}
           </div>
         </div>
       </div>`;
@@ -438,6 +439,13 @@ function renderMessages() {
 }
 
 messagesEl.addEventListener("click", async (e) => {
+  const delBtn = e.target.closest("[data-del]");
+  if (delBtn) {
+    if (!window.confirm("이 메시지를 삭제할까요?")) return;
+    try { await deleteDoc(doc(db, "house_messages", delBtn.dataset.del)); toast("메시지를 삭제했어요"); }
+    catch (err) { toast("삭제하지 못했어요"); }
+    return;
+  }
   const pinBtn = e.target.closest(".pin");
   if (pinBtn) {
     const msg = state.messages.find((m) => m.id === pinBtn.dataset.pin);
@@ -658,35 +666,47 @@ const signed = (n) => (n > 0 ? "+" : n < 0 ? "" : "") + fmt(n);
 const won = (n) => (Number.isFinite(n) ? fmt(n) + "원" : "—");
 const pct = (n) => (Number.isFinite(n) ? `${n > 0 ? "+" : ""}${n.toFixed(2)}%` : "—");
 
-const NAIVE_SOURCES = [
-  (code) => `https://polling.finance.naver.com/api/realtime/domestic/stock/${code}`,
-  (code) => `https://m.stock.naver.com/api/stock/${code}/basic`
-];
-const PROXIES = [
-  (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-  (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
-  (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`
+const KQ = (code) => `${code}.KQ`;
+const naverUrl = (code) => `https://polling.finance.naver.com/api/realtime/domestic/stock/${code}`;
+const naverBasicUrl = (code) => `https://m.stock.naver.com/api/stock/${code}/basic`;
+const yahooUrl = (code) => `https://query1.finance.yahoo.com/v8/finance/chart/${KQ(code)}?interval=1m&range=1d`;
+const viaAllorigins = (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`;
+const viaCodetabs = (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`;
+
+/* 브라우저에서 CORS 없이 받아올 수 있는 경로만 남겼습니다.
+   실측 결과 네이버 금융은 프록시에서도 막히고, 야후 파이낸스(코스닥)가 정상 동작합니다. */
+const ROUTES = [
+  { key: "y:ao", source: "야후 파이낸스", kind: "yahoo", build: (c) => viaAllorigins(yahooUrl(c)) },
+  { key: "y:ct", source: "야후 파이낸스", kind: "yahoo", build: (c) => viaCodetabs(yahooUrl(c)) },
+  { key: "n:ao", source: "네이버 금융", kind: "naver", build: (c) => viaAllorigins(naverUrl(c)) },
+  { key: "n:ct", source: "네이버 금융", kind: "naver", build: (c) => viaCodetabs(naverUrl(c)) },
+  { key: "n:m", source: "네이버 금융", kind: "naver", build: (c) => viaAllorigins(naverBasicUrl(c)) },
+  { key: "n:d", source: "네이버 금융", kind: "naver", build: (c) => naverUrl(c) }
 ];
 
-function buildRoutes(code) {
-  const routes = [];
-  PROXIES.forEach((p, pi) => {
-    NAIVE_SOURCES.forEach((s, si) => {
-      routes.push({ key: `${pi}:${si}`, url: p(s(code)), label: si === 0 ? "네이버 실시간" : "네이버 기본" });
-    });
-  });
-  NAIVE_SOURCES.forEach((s, si) => {
-    routes.push({ key: `d:${si}`, url: s(code), label: "네이버 직접" });
-  });
-  const saved = localStorage.getItem(ROUTE_KEY);
-  if (saved) {
-    const idx = routes.findIndex((r) => r.key === saved);
-    if (idx > 0) routes.unshift(routes.splice(idx, 1)[0]);
-  }
-  return routes;
+function parseYahoo(code, raw) {
+  const r = raw && raw.chart && Array.isArray(raw.chart.result) ? raw.chart.result[0] : null;
+  if (!r || !r.meta) return null;
+  const m = r.meta;
+  const price = num(m.regularMarketPrice);
+  if (!Number.isFinite(price)) return null;
+  const prev = num(m.chartPreviousClose != null ? m.chartPreviousClose : m.previousClose);
+  const diff = Number.isFinite(prev) ? price - prev : 0;
+  const ratio = prev ? (diff / prev) * 100 : 0;
+  return {
+    code,
+    price,
+    diff,
+    ratio,
+    dir: diff > 0 ? 1 : diff < 0 ? -1 : 0,
+    marketState: m.marketState || "",
+    dayHigh: num(m.regularMarketDayHigh),
+    dayLow: num(m.regularMarketDayLow),
+    tradedAt: m.regularMarketTime ? new Date(m.regularMarketTime * 1000).toISOString() : ""
+  };
 }
 
-function pickQuote(code, raw) {
+function parseNaver(code, raw) {
   const d = raw && Array.isArray(raw.datas) ? raw.datas[0] : raw;
   if (!d) return null;
   const price = num(d.closePrice);
@@ -715,22 +735,26 @@ function pickQuote(code, raw) {
 }
 
 async function getQuote(code) {
-  const routes = buildRoutes(code);
+  const routes = ROUTES.slice();
+  const saved = localStorage.getItem(ROUTE_KEY);
+  const idx = routes.findIndex((r) => r.key === saved);
+  if (idx > 0) routes.unshift(routes.splice(idx, 1)[0]);
   for (const r of routes) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 9000);
+    const timer = setTimeout(() => ctrl.abort(), r.kind === "yahoo" ? 9000 : 4500);
     try {
-      const res = await fetch(r.url, { signal: ctrl.signal, cache: "no-store" });
+      const res = await fetch(r.build(code), { signal: ctrl.signal, cache: "no-store" });
       clearTimeout(timer);
       if (!res.ok) continue;
       const text = await res.text();
       let data;
       try { data = JSON.parse(text); } catch { continue; }
       if (data && data.contents) { try { data = JSON.parse(data.contents); } catch {} }
-      const q = pickQuote(code, data);
+      const q = r.kind === "yahoo" ? parseYahoo(code, data) : parseNaver(code, data);
       if (q) {
+        q.source = r.source;
         localStorage.setItem(ROUTE_KEY, r.key);
-        state.sourceNote = r.label;
+        state.sourceNote = r.source;
         return q;
       }
     } catch (err) {
@@ -741,6 +765,17 @@ async function getQuote(code) {
 }
 
 function statusChip(q) {
+  if (q.marketState) {
+    const map = {
+      REGULAR: { text: "장중", cls: "" },
+      CLOSED: { text: "장마감", cls: "closed" },
+      PRE: { text: "장전", cls: "after" },
+      PREPRE: { text: "장전", cls: "after" },
+      POST: { text: "시간외", cls: "after" },
+      POSTPOST: { text: "시간외", cls: "after" }
+    };
+    if (map[q.marketState]) return map[q.marketState];
+  }
   if (q.session === "afterMarket") return { text: "시간외", cls: "after" };
   if (q.session === "preMarket") return { text: "장전", cls: "after" };
   if (q.status === "OPEN") return { text: "장중", cls: "" };
@@ -822,7 +857,9 @@ function renderStocks() {
     const t = new Date(state.lastFetch);
     stockUpdated.textContent = `${timeFmt.format(t)} 기준${state.sourceNote ? " · " + state.sourceNote : ""}`;
   }
-  $("stockSource").textContent = state.sourceNote ? `데이터 경로: ${state.sourceNote} 프록시` : "";
+  $("stockSource").textContent = state.sourceNote
+    ? `시세 출처: ${state.sourceNote} · 한국장 시세는 최대 15분 지연될 수 있어요`
+    : "";
 }
 
 function cacheQuote(q) {
