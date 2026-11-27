@@ -443,6 +443,8 @@ button{cursor:pointer;border:0;background:none}
     linear-gradient(180deg,#eee8dd,#e9e2d5);
   scroll-behavior:smooth;
 }
+/* 대화가 적을 때도 말풍선이 입력창 위에 붙도록 */
+.messages::before{content:""; margin-top:auto}
 .empty-chat{
   margin:auto; text-align:center; color:#a8a094; font-size:13px; line-height:1.6;
 }
