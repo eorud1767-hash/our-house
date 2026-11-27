@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2b1a10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="우리집">
+<title>🏠 우리집</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8F%A0%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ 1. 현관문 도어락 ============ -->
+<div class="lock-view" id="lockView">
+  <div class="wall-glow" aria-hidden="true"></div>
+
+  <div class="door-stage" id="doorStage">
+    <div class="doorway" aria-hidden="true">
+      <div class="room-light"></div>
+      <div class="room-hall"></div>
+    </div>
+
+    <div class="door" id="door">
+      <div class="door-grain" aria-hidden="true"></div>
+      <div class="door-seam" aria-hidden="true"></div>
+
+      <div class="door-panel panel-top" aria-hidden="true"></div>
+      <div class="door-panel panel-mid" aria-hidden="true"></div>
+
+      <div class="door-plate" aria-hidden="true">
+        <span>우리집</span>
+        <em>OUR HOUSE</em>
+      </div>
+
+      <!-- 도어락 본체 -->
+      <div class="lock-unit">
+        <div class="lock-unit-top">
+          <span class="lock-brand">OUR&nbsp;HOUSE</span>
+          <span class="lock-led-light" id="ledLight" aria-hidden="true"></span>
+        </div>
+
+        <div class="led-panel" id="ledPanel">
+          <div class="led-dots" id="ledDots" aria-live="polite">
+            <i></i><i></i><i></i><i></i>
+          </div>
+          <div class="led-status" id="ledText">잠김</div>
+        </div>
+
+        <div class="keypad" id="keypad"></div>
+
+        <div class="lock-unit-bottom">
+          <span class="lock-bolt" aria-hidden="true"></span>
+          <span class="lock-sub">DIGITAL DOOR LOCK</span>
+        </div>
+      </div>
+
+      <!-- 손잡이 -->
+      <div class="handle" aria-hidden="true">
+        <span class="handle-base"></span>
+        <span class="handle-lever"></span>
+        <span class="handle-rose"></span>
+      </div>
+
+      <div class="door-shadow" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <p class="lock-hint" id="lockHint">비밀번호 4자리를 누르면 문이 열려요</p>
+</div>
+
+<!-- ============ 2. 메인 화면 ============ -->
+<div class="app-view" id="appView" hidden>
+  <header class="topbar">
+    <div class="brand"><span class="brand-emoji">🏠</span><span class="brand-text">우리집</span></div>
+    <div class="topbar-actions">
+      <button class="ghost-btn" id="nickBtn" type="button">
+        <span class="avatar" id="nickAvatar">정</span>
+        <span class="nick-name" id="nickLabel">정민</span>
+      </button>
+      <button class="ghost-btn lock-btn" id="logoutBtn" type="button">🔒 문 잠그기</button>
+    </div>
+  </header>
+
+  <nav class="mobile-tabs" id="mobileTabs" aria-label="화면 전환">
+    <button type="button" data-tab="chat" class="on">💬 채팅</button>
+    <button type="button" data-tab="stock">📈 주식</button>
+  </nav>
+
+  <main class="layout">
+    <!-- 왼쪽: 채팅 + 물품 -->
+    <section class="chat-panel" id="chatPanel" data-tab-panel="chat">
+      <div class="notice-slot" id="noticeSlot"></div>
+
+      <div class="shop-slot" id="shopSlot"></div>
+
+      <div class="messages" id="messages" aria-live="polite">
+        <div class="empty-chat" id="emptyChat">
+          <div class="empty-emoji">💬</div>
+          <p>아직 대화가 없어요.<br>첫 메시지를 남겨보세요!</p>
+        </div>
+      </div>
+
+      <div class="item-hint" id="itemHint" hidden>🛒 <b>물품 모드</b> — 입력하면 ‘살 것’ 목록에 담겨요</div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <button type="button" class="item-toggle" id="itemToggle" title="필요 물품으로 등록" aria-pressed="false">🛒</button>
+        <textarea id="msgInput" rows="1" placeholder="메시지를 입력하세요" enterkeyhint="send"></textarea>
+        <button type="submit" class="send-btn" id="sendBtn">전송</button>
+      </form>
+    </section>
+
+    <!-- 오른쪽: 주식 -->
+    <section class="stock-panel" id="stockPanel" data-tab-panel="stock">
+      <div class="stock-head">
+        <h2>📈 내 주식</h2>
+        <div class="stock-head-right">
+          <span class="stock-updated" id="stockUpdated">불러오는 중…</span>
+          <button class="refresh-btn" id="stockRefresh" type="button" title="지금 새로고침">↻</button>
+        </div>
+      </div>
+      <div class="stock-cards" id="stockCards"></div>
+      <div class="stock-total" id="stockTotal"></div>
+      <p class="stock-note">네이버 금융 실시간 시세 · 15초마다 자동 갱신</p>
+      <p class="stock-note dim" id="stockSource"></p>
+    </section>
+  </main>
+</div>
+
+<!-- ============ 모달: 닉네임 ============ -->
+<div class="modal" id="nickModal" hidden>
+  <div class="modal-card">
+    <h3>이름을 알려주세요</h3>
+    <p class="modal-desc">채팅에 표시될 이름이에요. 이 기기에만 저장돼요.</p>
+    <div class="chips" id="nickChips">
+      <button type="button" class="chip" data-name="정민">정민</button>
+      <button type="button" class="chip" data-name="친구1">친구1</button>
+      <button type="button" class="chip" data-name="친구2">친구2</button>
+    </div>
+    <input class="text-input" id="nickInput" type="text" maxlength="12" placeholder="예: 정민" autocomplete="off">
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="nickCancel">취소</button>
+      <button type="button" class="btn primary" id="nickSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 모달: 공지 작성 ============ -->
+<div class="modal" id="noticeModal" hidden>
+  <div class="modal-card">
+    <h3>📢 공지 작성</h3>
+    <p class="modal-desc">세 명 모두의 채팅방 위에 고정돼요.</p>
+    <textarea class="text-area" id="noticeInput" rows="4" maxlength="400" placeholder="예: 이번 주 장보기 — 휴지, 세제, 우유"></textarea>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="noticeCancel">취소</button>
+      <button type="button" class="btn primary" id="noticeSave">공지 등록</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
