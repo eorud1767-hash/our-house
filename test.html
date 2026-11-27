@@ -1,61 +1,51 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><title>route test</title>
-<style>body{font:12px/1.5 monospace;padding:12px;background:#111;color:#eee}
-.ok{color:#6f6}.bad{color:#f66}pre{white-space:pre-wrap;word-break:break-all}</style>
+<html lang="ko"><head><meta charset="utf-8"><title>route test 2</title>
+<style>body{font:12px/1.5 monospace;padding:12px;background:#111;color:#eee}pre{white-space:pre-wrap;word-break:break-all}</style>
 </head><body>
-<h3>주식 시세 CORS 경로 진단</h3>
+<h3>2차 진단 — 느린 경로 시간 측정</h3>
 <pre id="log">running…</pre>
 <script>
 const e = encodeURIComponent;
-const T = "https://polling.finance.naver.com/api/realtime/domestic/stock/032820";
+const A = "https://polling.finance.naver.com/api/realtime/domestic/stock/032820";
 const B = "https://m.stock.naver.com/api/stock/032820/basic";
-const Y = "https://query1.finance.yahoo.com/v8/finance/chart/032820.KQ?interval=1m&range=1d";
-const Y2 = "https://query1.finance.yahoo.com/v8/finance/chart/032820.KQ";
-const D = "https://finance.daum.net/api/quotes/A032820?summary=false";
+const Y1 = "https://query1.finance.yahoo.com/v8/finance/chart/032820.KQ?interval=1m&range=1d";
+const Y2 = "https://query1.finance.yahoo.com/v8/finance/chart/242040.KQ?interval=1m&range=1d";
 const cands = [
-  ["naver-direct", T],
-  ["naver-basic-direct", B],
-  ["yahoo-chart-m", Y],
-  ["yahoo-chart", Y2],
-  ["daum-direct", D],
-  ["allorigins-raw", "https://api.allorigins.win/raw?url=" + e(T)],
-  ["allorigins-get", "https://api.allorigins.win/get?url=" + e(T)],
-  ["codetabs", "https://api.codetabs.com/v1/proxy?quest=" + e(T)],
-  ["corsproxy", "https://corsproxy.io/?url=" + e(T)],
-  ["corslol", "https://api.cors.lol/?url=" + e(T)],
-  ["cors-eu-org", "https://cors.eu.org/" + T],
-  ["cors-workers", "https://test.cors.workers.dev/?" + T],
-  ["whateverorigin", "https://whateverorigin.org/get?url=" + e(T)],
-  ["jina", "https://r.jina.ai/" + T],
-  ["thingproxy", "https://thingproxy.freeboard.io/fetch/" + T],
-  ["htmldriven", "https://cors-proxy.htmldriven.com/?url=" + T],
-  ["yacdn", "https://yacdn.org/proxy/" + T],
-  ["codetabs-yahoo", "https://api.codetabs.com/v1/proxy?quest=" + e(Y2)],
-  ["allorigins-yahoo", "https://api.allorigins.win/raw?url=" + e(Y2)]
+  ["allorigins+naver-polling", "https://api.allorigins.win/raw?url=" + e(A)],
+  ["allorigins+naver-basic", "https://api.allorigins.win/raw?url=" + e(B)],
+  ["codetabs+naver-polling", "https://api.codetabs.com/v1/proxy?quest=" + e(A)],
+  ["allorigins+yahoo-032820", "https://api.allorigins.win/raw?url=" + e(Y1)],
+  ["allorigins+yahoo-242040", "https://api.allorigins.win/raw?url=" + e(Y2)]
 ];
 const log = document.getElementById("log");
-let out = [];
+const out = [];
 async function one(name, url) {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 9000);
-  const started = performance.now();
+  const t = setTimeout(() => ctrl.abort(), 20000);
+  const t0 = performance.now();
   try {
     const r = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
     const txt = await r.text();
     clearTimeout(t);
-    const ms = Math.round(performance.now() - started);
-    const ok = r.ok;
-    out.push(`${ok ? "OK " : "HTTP"} ${name} [${r.status}] ${ms}ms len=${txt.length} :: ${txt.slice(0, 110).replace(/\s+/g, " ")}`);
+    const ms = Math.round(performance.now() - t0);
+    let sum = "";
+    try {
+      const d = JSON.parse(txt);
+      if (d.datas && d.datas[0]) sum = "naver: " + d.datas[0].stockName + " " + d.datas[0].closePrice + " (" + d.datas[0].fluctuationsRatio + "%)";
+      else if (d.chart) sum = "yahoo: " + d.chart.result[0].meta.symbol + " " + d.chart.result[0].meta.regularMarketPrice;
+      else if (d.closePrice) sum = "naver-basic: " + d.stockName + " " + d.closePrice;
+    } catch (er) { sum = "non-json"; }
+    out.push(`${r.ok ? "OK " : "HTTP"} ${name} [${r.status}] ${ms}ms len=${txt.length} | ${sum}`);
   } catch (err) {
     clearTimeout(t);
-    out.push(`ERR ${name} :: ${String(err).slice(0, 90)}`);
+    out.push(`ERR ${name} :: ${String(err).slice(0, 70)}`);
   }
   log.textContent = out.join("\n");
 }
 (async () => {
   for (const [n, u] of cands) await one(n, u);
   log.textContent = out.join("\n") + "\n\nDONE";
-  document.title = "route test DONE";
+  document.title = "route test 2 DONE";
 })();
 </script>
 </body></html>
