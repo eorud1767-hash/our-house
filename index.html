@@ -24,15 +24,12 @@
 
     <div class="door" id="door">
       <div class="door-grain" aria-hidden="true"></div>
-      <div class="door-seam" aria-hidden="true"></div>
+      <div class="door-edge" aria-hidden="true"></div>
+
+      <div class="peephole" aria-hidden="true"><i></i></div>
 
       <div class="door-panel panel-top" aria-hidden="true"></div>
-      <div class="door-panel panel-mid" aria-hidden="true"></div>
-
-      <div class="door-plate" aria-hidden="true">
-        <span>우리집</span>
-        <em>OUR HOUSE</em>
-      </div>
+      <div class="door-panel panel-bottom" aria-hidden="true"></div>
 
       <!-- 도어락 본체 -->
       <div class="lock-unit">
@@ -51,20 +48,31 @@
         <div class="keypad" id="keypad"></div>
 
         <div class="lock-unit-bottom">
+          <span class="key-cylinder" aria-hidden="true"><i></i></span>
+          <span class="lock-sub">DIGITAL&nbsp;DOOR&nbsp;LOCK</span>
           <span class="lock-bolt" aria-hidden="true"></span>
-          <span class="lock-sub">DIGITAL DOOR LOCK</span>
+        </div>
+
+        <!-- 손잡이(레버) -->
+        <div class="lever" aria-hidden="true">
+          <span class="lever-rose"></span>
+          <span class="lever-arm"></span>
         </div>
       </div>
 
-      <!-- 손잡이 -->
-      <div class="handle" aria-hidden="true">
-        <span class="handle-base"></span>
-        <span class="handle-lever"></span>
-        <span class="handle-rose"></span>
+      <div class="door-plate" aria-hidden="true">
+        <span>우리집</span>
+        <em>OUR HOUSE</em>
       </div>
+
+      <span class="hinge h1" aria-hidden="true"></span>
+      <span class="hinge h2" aria-hidden="true"></span>
+      <span class="hinge h3" aria-hidden="true"></span>
 
       <div class="door-shadow" aria-hidden="true"></div>
     </div>
+
+    <div class="door-frame" aria-hidden="true"></div>
   </div>
 
   <p class="lock-hint" id="lockHint">비밀번호 4자리를 누르면 문이 열려요</p>
