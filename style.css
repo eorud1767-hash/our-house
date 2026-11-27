@@ -561,7 +561,7 @@ button{cursor:pointer;border:0;background:none}
 .up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--flat)}
 .sc-rows{
   margin-top:9px; padding-top:8px; border-top:1px dashed #ece8df;
-  display:grid; grid-template-columns:auto 1fr; gap:3px 10px; font-size:12px;
+  display:grid; grid-template-columns:1fr auto; gap:3px 12px; font-size:12px;
 }
 .sc-rows .k{color:#8f897d; white-space:nowrap}
 .sc-rows .v{text-align:right; font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap}
