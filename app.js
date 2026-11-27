@@ -678,12 +678,12 @@ const viaJina = (u) => `https://r.jina.ai/${u}`;
    실측 결과: 네이버 금융은 프록시에서도 막히고, 야후 파이낸스(코스닥)가 안정적으로 응답합니다.
    ※ 야후 regularMarketPrice는 한국장 종가/지연 시세입니다. */
 const ROUTES = [
+  { key: "n:ag", source: "네이버 금융", kind: "naver", timeout: 9000, build: (c) => viaAlloriginsGet(naverUrl(c)) },
   { key: "y:ag", source: "야후 파이낸스", kind: "yahoo", timeout: 9000, build: (c) => viaAlloriginsGet(yahooUrl(c)) },
-  { key: "y:j", source: "야후 파이낸스", kind: "yahoo", timeout: 9000, build: (c) => viaJina(yahooUrl(c)) },
+  { key: "n:j", source: "네이버 금융", kind: "naver", timeout: 8000, build: (c) => viaJina(naverUrl(c)) },
+  { key: "y:j", source: "야후 파이낸스", kind: "yahoo", timeout: 8000, build: (c) => viaJina(yahooUrl(c)) },
   { key: "y:ar", source: "야후 파이낸스", kind: "yahoo", timeout: 7000, build: (c) => viaAllorigins(yahooUrl(c)) },
   { key: "y:ct", source: "야후 파이낸스", kind: "yahoo", timeout: 7000, build: (c) => viaCodetabs(yahooUrl(c)) },
-  { key: "n:ag", source: "네이버 금융", kind: "naver", timeout: 6000, build: (c) => viaAlloriginsGet(naverUrl(c)) },
-  { key: "n:j", source: "네이버 금융", kind: "naver", timeout: 6000, build: (c) => viaJina(naverUrl(c)) },
   { key: "n:d", source: "네이버 금융", kind: "naver", timeout: 4000, build: (c) => naverUrl(c) }
 ];
 
@@ -797,6 +797,17 @@ async function getQuote(code) {
   return null;
 }
 
+function kstMarketChip() {
+  const now = new Date();
+  const kstMs = now.getTime() + (now.getTimezoneOffset() + 540) * 60000;
+  const kst = new Date(kstMs);
+  const day = kst.getDay();
+  const hm = kst.getHours() * 100 + kst.getMinutes();
+  if (day === 0 || day === 6) return { text: "휴장", cls: "closed" };
+  if (hm >= 900 && hm <= 1530) return { text: "장중", cls: "" };
+  return { text: "장마감", cls: "closed" };
+}
+
 function statusChip(q) {
   if (q.marketState) {
     const map = {
@@ -813,7 +824,7 @@ function statusChip(q) {
   if (q.session === "preMarket") return { text: "장전", cls: "after" };
   if (q.status === "OPEN") return { text: "장중", cls: "" };
   if (q.status === "CLOSE") return { text: "장마감", cls: "closed" };
-  return { text: q.status || "—", cls: "closed" };
+  return kstMarketChip();
 }
 
 function cardHTML(h) {
@@ -891,7 +902,7 @@ function renderStocks() {
     stockUpdated.textContent = `${timeFmt.format(t)} 기준${state.sourceNote ? " · " + state.sourceNote : ""}`;
   }
   $("stockSource").textContent = state.sourceNote
-    ? `시세 출처: ${state.sourceNote} · 한국장 시세는 최대 15분 지연될 수 있어요`
+    ? `시세 출처: ${state.sourceNote}${state.sourceNote === "야후 파이낸스" ? " · 한국장 시세는 최대 15분 지연될 수 있어요" : ""}`
     : "";
 }
 
