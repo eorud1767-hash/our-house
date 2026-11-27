@@ -668,21 +668,45 @@ const pct = (n) => (Number.isFinite(n) ? `${n > 0 ? "+" : ""}${n.toFixed(2)}%` :
 
 const KQ = (code) => `${code}.KQ`;
 const naverUrl = (code) => `https://polling.finance.naver.com/api/realtime/domestic/stock/${code}`;
-const naverBasicUrl = (code) => `https://m.stock.naver.com/api/stock/${code}/basic`;
 const yahooUrl = (code) => `https://query1.finance.yahoo.com/v8/finance/chart/${KQ(code)}?interval=1m&range=1d`;
 const viaAllorigins = (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`;
+const viaAlloriginsGet = (u) => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`;
 const viaCodetabs = (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`;
+const viaJina = (u) => `https://r.jina.ai/${u}`;
 
-/* 브라우저에서 CORS 없이 받아올 수 있는 경로만 남겼습니다.
-   실측 결과 네이버 금융은 프록시에서도 막히고, 야후 파이낸스(코스닥)가 정상 동작합니다. */
+/* 브라우저에서 CORS 때문에 직접 못 부르므로 프록시를 거칩니다.
+   실측 결과: 네이버 금융은 프록시에서도 막히고, 야후 파이낸스(코스닥)가 안정적으로 응답합니다.
+   ※ 야후 regularMarketPrice는 한국장 종가/지연 시세입니다. */
 const ROUTES = [
-  { key: "y:ao", source: "야후 파이낸스", kind: "yahoo", build: (c) => viaAllorigins(yahooUrl(c)) },
-  { key: "y:ct", source: "야후 파이낸스", kind: "yahoo", build: (c) => viaCodetabs(yahooUrl(c)) },
-  { key: "n:ao", source: "네이버 금융", kind: "naver", build: (c) => viaAllorigins(naverUrl(c)) },
-  { key: "n:ct", source: "네이버 금융", kind: "naver", build: (c) => viaCodetabs(naverUrl(c)) },
-  { key: "n:m", source: "네이버 금융", kind: "naver", build: (c) => viaAllorigins(naverBasicUrl(c)) },
-  { key: "n:d", source: "네이버 금융", kind: "naver", build: (c) => naverUrl(c) }
+  { key: "y:ag", source: "야후 파이낸스", kind: "yahoo", timeout: 9000, build: (c) => viaAlloriginsGet(yahooUrl(c)) },
+  { key: "y:j", source: "야후 파이낸스", kind: "yahoo", timeout: 9000, build: (c) => viaJina(yahooUrl(c)) },
+  { key: "y:ar", source: "야후 파이낸스", kind: "yahoo", timeout: 7000, build: (c) => viaAllorigins(yahooUrl(c)) },
+  { key: "y:ct", source: "야후 파이낸스", kind: "yahoo", timeout: 7000, build: (c) => viaCodetabs(yahooUrl(c)) },
+  { key: "n:ag", source: "네이버 금융", kind: "naver", timeout: 6000, build: (c) => viaAlloriginsGet(naverUrl(c)) },
+  { key: "n:j", source: "네이버 금융", kind: "naver", timeout: 6000, build: (c) => viaJina(naverUrl(c)) },
+  { key: "n:d", source: "네이버 금융", kind: "naver", timeout: 4000, build: (c) => naverUrl(c) }
 ];
+
+/* 프록시마다 응답 모양이 달라서(JSON / {contents:"..."} / jina 텍스트) 느슨하게 풀어냅니다. */
+function extractJson(text) {
+  if (!text) return null;
+  if (typeof text !== "string") text = String(text);
+  try {
+    const d = JSON.parse(text);
+    if (d && typeof d.contents === "string") return extractJson(d.contents);
+    return d;
+  } catch (_) {}
+  const a = text.indexOf("{");
+  const b = text.lastIndexOf("}");
+  if (a >= 0 && b > a) {
+    try {
+      const d = JSON.parse(text.slice(a, b + 1));
+      if (d && typeof d.contents === "string") return extractJson(d.contents);
+      return d;
+    } catch (_) {}
+  }
+  return null;
+}
 
 function parseYahoo(code, raw) {
   const r = raw && raw.chart && Array.isArray(raw.chart.result) ? raw.chart.result[0] : null;
@@ -734,31 +758,40 @@ function parseNaver(code, raw) {
   };
 }
 
+async function tryRoute(route, code) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), route.timeout || 8000);
+  try {
+    const res = await fetch(route.build(code), { signal: ctrl.signal, cache: "no-store" });
+    if (!res.ok) return null;
+    const text = await res.text();
+    const data = extractJson(text);
+    if (!data) return null;
+    const q = route.kind === "yahoo" ? parseYahoo(code, data) : parseNaver(code, data);
+    if (!q) return null;
+    q.source = route.source;
+    return q;
+  } catch (err) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function getQuote(code) {
   const routes = ROUTES.slice();
   const saved = localStorage.getItem(ROUTE_KEY);
   const idx = routes.findIndex((r) => r.key === saved);
   if (idx > 0) routes.unshift(routes.splice(idx, 1)[0]);
-  for (const r of routes) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), r.kind === "yahoo" ? 9000 : 4500);
-    try {
-      const res = await fetch(r.build(code), { signal: ctrl.signal, cache: "no-store" });
-      clearTimeout(timer);
-      if (!res.ok) continue;
-      const text = await res.text();
-      let data;
-      try { data = JSON.parse(text); } catch { continue; }
-      if (data && data.contents) { try { data = JSON.parse(data.contents); } catch {} }
-      const q = r.kind === "yahoo" ? parseYahoo(code, data) : parseNaver(code, data);
-      if (q) {
-        q.source = r.source;
-        localStorage.setItem(ROUTE_KEY, r.key);
-        state.sourceNote = r.source;
-        return q;
-      }
-    } catch (err) {
-      clearTimeout(timer);
+  /* 두 개씩 동시에 시도해서 빨리 성공하는 쪽을 씁니다. 최대 두 묶음. */
+  for (let i = 0; i < routes.length && i < 4; i += 2) {
+    const chunk = routes.slice(i, i + 2);
+    const results = await Promise.all(chunk.map((r) => tryRoute(r, code)));
+    const hit = results.map((q, k) => (q ? k : -1)).find((k) => k >= 0);
+    if (hit !== undefined && hit >= 0) {
+      localStorage.setItem(ROUTE_KEY, chunk[hit].key);
+      state.sourceNote = chunk[hit].source;
+      return results[hit];
     }
   }
   return null;
@@ -880,23 +913,28 @@ async function refreshStocks(manual = false) {
     stockRefreshBtn.classList.add("spin");
     sfx.pop();
   }
-  const results = await Promise.all(HOLDINGS.map((h) => getQuote(h.code).catch(() => null)));
+  if (!Object.keys(state.quotes).length) {
+    renderStocks();
+    HOLDINGS.forEach((h) => {
+      const cached = readCache(h.code);
+      if (cached) { state.quotes[h.code] = cached; }
+    });
+    if (Object.keys(state.quotes).length) renderStocks();
+  }
   let got = 0;
-  results.forEach((q, i) => {
-    const code = HOLDINGS[i].code;
+  await Promise.all(HOLDINGS.map(async (h) => {
+    const q = await getQuote(h.code).catch(() => null);
     if (q) {
-      state.quotes[code] = q;
+      state.quotes[h.code] = q;
       cacheQuote(q);
       got += 1;
-    } else if (!state.quotes[code]) {
-      const cached = readCache(code);
-      if (cached) state.quotes[code] = cached;
-    } else {
-      state.quotes[code] = { ...state.quotes[code], stale: true };
+    } else if (state.quotes[h.code]) {
+      state.quotes[h.code] = { ...state.quotes[h.code], stale: true };
     }
-  });
+    renderStocks();
+  }));
   if (got) state.lastFetch = Date.now();
-  else if (!stockUpdated.textContent || stockUpdated.textContent === "불러오는 중…") {
+  else if (!state.lastFetch) {
     stockUpdated.textContent = "시세 연결 실패 — ↻ 로 다시 시도";
   }
   renderStocks();
