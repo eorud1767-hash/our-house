@@ -31,8 +31,11 @@ const PIN_LEN = 4;
 
 /* ---------- 보유 종목 ---------- */
 const HOLDINGS = [
-  { code: "032820", name: "우리기술", shares: 217, avg: 22400 },
-  { code: "242040", name: "나무기술", shares: 264, avg: 8339, sub: "나무AX" }
+  { code: "032820", market: "KQ", name: "우리기술", shares: 217, avg: 22400 },
+  { code: "242040", market: "KQ", name: "나무기술", shares: 264, avg: 8339, sub: "나무AX" },
+  { code: "458730", market: "KS", name: "TIGER 미국배당다우존스", shares: 274, avg: 13813 },
+  { code: "379780", market: "KS", name: "RISE 미국S&P500", shares: 31, avg: 21593 },
+  { code: "368590", market: "KS", name: "RISE 미국나스닥100", shares: 22, avg: 27384 }
 ];
 
 /* ---------- 상태 ---------- */
@@ -666,9 +669,11 @@ const signed = (n) => (n > 0 ? "+" : n < 0 ? "" : "") + fmt(n);
 const won = (n) => (Number.isFinite(n) ? fmt(n) + "원" : "—");
 const pct = (n) => (Number.isFinite(n) ? `${n > 0 ? "+" : ""}${n.toFixed(2)}%` : "—");
 
-const KQ = (code) => `${code}.KQ`;
+/* 종목코드 뒤에 붙는 시장 접미어. 코스닥은 .KQ, 코스피·ETF는 .KS입니다. */
+const mkt = (market) => (market === "KS" ? "KS" : "KQ");
+const symbol = (code, market) => `${code}.${mkt(market)}`;
 const naverUrl = (code) => `https://polling.finance.naver.com/api/realtime/domestic/stock/${code}`;
-const yahooUrl = (code) => `https://query1.finance.yahoo.com/v8/finance/chart/${KQ(code)}?interval=1m&range=1d`;
+const yahooUrl = (code, market) => `https://query1.finance.yahoo.com/v8/finance/chart/${symbol(code, market)}?interval=1m&range=1d`;
 const viaAllorigins = (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`;
 const viaAlloriginsGet = (u) => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`;
 const viaCodetabs = (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`;
@@ -679,11 +684,11 @@ const viaJina = (u) => `https://r.jina.ai/${u}`;
    ※ 야후 regularMarketPrice는 한국장 종가/지연 시세입니다. */
 const ROUTES = [
   { key: "n:ag", source: "네이버 금융", kind: "naver", timeout: 9000, build: (c) => viaAlloriginsGet(naverUrl(c)) },
-  { key: "y:ag", source: "야후 파이낸스", kind: "yahoo", timeout: 9000, build: (c) => viaAlloriginsGet(yahooUrl(c)) },
+  { key: "y:ag", source: "야후 파이낸스", kind: "yahoo", timeout: 9000, build: (c, m) => viaAlloriginsGet(yahooUrl(c, m)) },
   { key: "n:j", source: "네이버 금융", kind: "naver", timeout: 8000, build: (c) => viaJina(naverUrl(c)) },
-  { key: "y:j", source: "야후 파이낸스", kind: "yahoo", timeout: 8000, build: (c) => viaJina(yahooUrl(c)) },
-  { key: "y:ar", source: "야후 파이낸스", kind: "yahoo", timeout: 7000, build: (c) => viaAllorigins(yahooUrl(c)) },
-  { key: "y:ct", source: "야후 파이낸스", kind: "yahoo", timeout: 7000, build: (c) => viaCodetabs(yahooUrl(c)) },
+  { key: "y:j", source: "야후 파이낸스", kind: "yahoo", timeout: 8000, build: (c, m) => viaJina(yahooUrl(c, m)) },
+  { key: "y:ar", source: "야후 파이낸스", kind: "yahoo", timeout: 7000, build: (c, m) => viaAllorigins(yahooUrl(c, m)) },
+  { key: "y:ct", source: "야후 파이낸스", kind: "yahoo", timeout: 7000, build: (c, m) => viaCodetabs(yahooUrl(c, m)) },
   { key: "n:d", source: "네이버 금융", kind: "naver", timeout: 4000, build: (c) => naverUrl(c) }
 ];
 
@@ -758,11 +763,11 @@ function parseNaver(code, raw) {
   };
 }
 
-async function tryRoute(route, code) {
+async function tryRoute(route, code, market) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), route.timeout || 8000);
   try {
-    const res = await fetch(route.build(code), { signal: ctrl.signal, cache: "no-store" });
+    const res = await fetch(route.build(code, market), { signal: ctrl.signal, cache: "no-store" });
     if (!res.ok) return null;
     const text = await res.text();
     const data = extractJson(text);
@@ -778,7 +783,7 @@ async function tryRoute(route, code) {
   }
 }
 
-async function getQuote(code) {
+async function getQuote(code, market) {
   const routes = ROUTES.slice();
   const saved = localStorage.getItem(ROUTE_KEY);
   const idx = routes.findIndex((r) => r.key === saved);
@@ -786,7 +791,7 @@ async function getQuote(code) {
   /* 두 개씩 동시에 시도해서 빨리 성공하는 쪽을 씁니다. 최대 두 묶음. */
   for (let i = 0; i < routes.length && i < 4; i += 2) {
     const chunk = routes.slice(i, i + 2);
-    const results = await Promise.all(chunk.map((r) => tryRoute(r, code)));
+    const results = await Promise.all(chunk.map((r) => tryRoute(r, code, market)));
     const hit = results.map((q, k) => (q ? k : -1)).find((k) => k >= 0);
     if (hit !== undefined && hit >= 0) {
       localStorage.setItem(ROUTE_KEY, chunk[hit].key);
@@ -934,7 +939,7 @@ async function refreshStocks(manual = false) {
   }
   let got = 0;
   await Promise.all(HOLDINGS.map(async (h) => {
-    const q = await getQuote(h.code).catch(() => null);
+    const q = await getQuote(h.code, h.market).catch(() => null);
     if (q) {
       state.quotes[h.code] = q;
       cacheQuote(q);
